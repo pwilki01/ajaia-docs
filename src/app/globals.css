@@ -1,0 +1,220 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f4f1ea;
+  --paper: #fffdf8;
+  --ink: #1d2433;
+  --muted: #5d6678;
+  --line: #e2d9c8;
+  --accent: #1f6f5b;
+  --accent-ink: #f4fff9;
+  --danger: #9b2c2c;
+  --warn: #8a5a00;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+button, input, select {
+  font: inherit;
+}
+
+a { color: inherit; }
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 253, 248, 0.92);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.brand strong {
+  font-size: 1.15rem;
+  letter-spacing: 0.01em;
+}
+
+.brand span, .muted { color: var(--muted); }
+
+.page {
+  width: min(1080px, calc(100% - 2rem));
+  margin: 1.5rem auto 3rem;
+}
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1.25rem;
+  box-shadow: 0 10px 30px rgba(40, 32, 18, 0.05);
+}
+
+.row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.btn {
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  cursor: pointer;
+}
+
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn-danger {
+  color: var(--danger);
+  border-color: #e4bcbc;
+}
+
+.field {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.55rem 0.7rem;
+  background: white;
+}
+
+.doc-list {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 0.8rem;
+}
+
+.doc-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-decoration: none;
+  background: white;
+}
+
+.doc-item:hover { border-color: #cbbd9f; }
+
+.badge {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.8rem;
+  background: #efe7d6;
+}
+
+.editor-page {
+  width: min(920px, calc(100% - 2rem));
+  margin: 1rem auto 3rem;
+}
+
+.title-input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-size: 2rem;
+  padding: 0.2rem 0;
+  outline: none;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.8rem 0;
+}
+
+.toolbar button[aria-pressed="true"] {
+  background: #dceee7;
+  border-color: #9ec9b8;
+}
+
+.editor-surface {
+  min-height: 420px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  padding: 1.1rem 1.2rem;
+}
+
+.editor-surface .tiptap {
+  outline: none;
+  min-height: 380px;
+}
+
+.editor-surface h1 { font-size: 1.8rem; margin: 0.6rem 0; }
+.editor-surface h2 { font-size: 1.45rem; margin: 0.55rem 0; }
+.editor-surface h3 { font-size: 1.2rem; margin: 0.5rem 0; }
+.editor-surface p { margin: 0.45rem 0; line-height: 1.55; }
+.editor-surface ul, .editor-surface ol { padding-left: 1.3rem; }
+
+.status-saved { color: var(--accent); }
+.status-error { color: var(--danger); }
+.status-saving { color: var(--warn); }
+
+.banner {
+  border-radius: 12px;
+  padding: 0.75rem 0.9rem;
+  margin: 0.8rem 0;
+}
+
+.banner-error { background: #fdecec; color: var(--danger); }
+.banner-warn { background: #fff4d8; color: var(--warn); }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 18, 12, 0.35);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 20;
+}
+
+.modal {
+  width: min(460px, 100%);
+  background: var(--paper);
+  border-radius: 16px;
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+}
+
+@media (max-width: 720px) {
+  .topbar, .doc-item { flex-direction: column; align-items: flex-start; }
+  .title-input { font-size: 1.5rem; }
+}
