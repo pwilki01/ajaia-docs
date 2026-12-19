@@ -4,7 +4,7 @@ Phillip Wilkins, AI-Native Full Stack Developer assignment for [Ajaia](https://a
 
 ## Links
 
-- Google Drive folder (all materials): DRIVE_FOLDER_URL
+- Google Drive folder (all materials): https://drive.google.com/drive/folders/1cig6-gTKs83x-ImsG3YPtxTxGWedRGGE
 - Live app: https://ajaia-docs-pw.lemonglacier-f87c39e2.centralus.azurecontainerapps.io/
 - Source on GitHub: https://github.com/pwilki01/ajaia-docs
 - Walkthrough video: see `WALKTHROUGH_VIDEO.txt`
