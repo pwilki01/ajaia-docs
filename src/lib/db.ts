@@ -68,8 +68,26 @@ function migrate(db: DatabaseSync): void {
       role TEXT NOT NULL CHECK (role IN ('editor', 'viewer')),
       PRIMARY KEY (document_id, user_id)
     );
+    CREATE TABLE IF NOT EXISTS document_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      saved_by TEXT NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS comments (
+      id TEXT PRIMARY KEY,
+      document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+      author_id TEXT NOT NULL REFERENCES users(id),
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents(owner_id);
     CREATE INDEX IF NOT EXISTS idx_shares_user ON shares(user_id);
+    CREATE INDEX IF NOT EXISTS idx_versions_document ON document_versions(document_id, id);
+    CREATE INDEX IF NOT EXISTS idx_comments_document ON comments(document_id, created_at);
   `);
 }
 

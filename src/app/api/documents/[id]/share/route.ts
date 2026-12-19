@@ -15,7 +15,7 @@ export async function POST(request: Request, context: RouteContext) {
     const user = await requireUser();
     const { id } = await context.params;
     const body = shareSchema.parse(await readJson(request));
-    return jsonOk({ document: shareDocument(id, user.id, body.email) });
+    return jsonOk({ document: shareDocument(id, user.id, body.email, body.role) });
   } catch (error) {
     return jsonError(error);
   }

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { assertSameOrigin, encodeSession, sessionCookieOptions } from "@/lib/auth";
-import { jsonError } from "@/lib/http";
+import { AppError } from "@/lib/errors";
+import { jsonError, readJson } from "@/lib/http";
 import { SESSION_COOKIE } from "@/lib/limits";
 import { getUserByEmail } from "@/lib/users";
 import { loginSchema } from "@/lib/validation";
-import { readJson } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,10 +15,7 @@ export async function POST(request: Request) {
     const body = loginSchema.parse(await readJson(request));
     const user = getUserByEmail(body.email);
     if (!user) {
-      return NextResponse.json(
-        { error: "Unknown demo account.", code: "not_found" },
-        { status: 404, headers: { "Cache-Control": "no-store" } },
-      );
+      throw new AppError("Unknown demo account.", 404, "not_found");
     }
     const response = NextResponse.json(
       { user },

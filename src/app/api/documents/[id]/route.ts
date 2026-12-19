@@ -1,5 +1,5 @@
 import { assertSameOrigin, requireUser } from "@/lib/auth";
-import { getDocument, updateDocument } from "@/lib/documents";
+import { deleteDocument, getDocument, updateDocument } from "@/lib/documents";
 import { jsonError, jsonOk, readJson } from "@/lib/http";
 import { updateDocumentSchema } from "@/lib/validation";
 
@@ -26,6 +26,18 @@ export async function PATCH(request: Request, context: RouteContext) {
     const body = updateDocumentSchema.parse(await readJson(request));
     const document = updateDocument(id, user.id, body);
     return jsonOk({ document });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
+
+export async function DELETE(request: Request, context: RouteContext) {
+  try {
+    assertSameOrigin(request);
+    const user = await requireUser();
+    const { id } = await context.params;
+    deleteDocument(id, user.id);
+    return jsonOk({ deleted: true });
   } catch (error) {
     return jsonError(error);
   }

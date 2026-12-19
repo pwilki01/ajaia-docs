@@ -1,47 +1,25 @@
-"use client";
-
-import { use, useEffect, useState } from "react";
 import { EditorWorkspace } from "@/components/EditorWorkspace";
 import { LoginScreen } from "@/components/LoginScreen";
-import { api, type PublicUser } from "@/lib/client";
+import { readSessionUser } from "@/lib/auth";
+import { listUsers } from "@/lib/users";
 
-export default function DocumentPage({
+export const dynamic = "force-dynamic";
+
+export default async function DocumentPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = use(params);
-  const [user, setUser] = useState<PublicUser | null>(null);
-  const [demoUsers, setDemoUsers] = useState<PublicUser[]>([]);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    api<{ user: PublicUser | null; demoUsers: PublicUser[] }>("/api/auth/me")
-      .then((result) => {
-        setUser(result.user);
-        setDemoUsers(result.demoUsers);
-      })
-      .finally(() => setReady(true));
-  }, []);
-
-  if (!ready) {
-    return (
-      <main className="page">
-        <p className="muted">Loading…</p>
-      </main>
-    );
-  }
-
-  if (!user) {
-    return <LoginScreen demoUsers={demoUsers} onSignedIn={setUser} />;
-  }
-
+  const { id } = await params;
+  const user = await readSessionUser();
+  const demoUsers = listUsers();
+  if (!user) return <LoginScreen demoUsers={demoUsers} />;
   return (
     <EditorWorkspace
+      key={`${user.id}:${id}`}
       documentId={id}
       user={user}
       demoUsers={demoUsers}
-      onUserChange={setUser}
     />
   );
 }

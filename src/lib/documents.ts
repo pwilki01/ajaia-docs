@@ -1,31 +1,24 @@
 import { randomUUID } from "node:crypto";
 import { getDb, withTransaction, type DocumentRow, type ShareRow } from "./db";
 import { AppError } from "./errors";
-import { MAX_CONTENT_LENGTH, MAX_DOCUMENTS_PER_USER } from "./limits";
+import {
+  MAX_CONTENT_LENGTH,
+  MAX_DOCUMENTS_PER_USER,
+  MAX_TITLE_LENGTH,
+  MAX_VERSIONS_PER_DOCUMENT,
+} from "./limits";
 import { sanitizeDocumentHtml } from "./sanitize";
-import { getUserByEmail, getUserById, type PublicUser } from "./users";
+import type {
+  AccessRole,
+  DocumentDetail,
+  DocumentLists,
+  DocumentSummary,
+  PublicUser,
+  ShareRole,
+} from "./types";
+import { getUserByEmail, getUserById } from "./users";
 
-export type AccessRole = "owner" | "editor" | "viewer";
-
-export type DocumentSummary = {
-  id: string;
-  title: string;
-  owner: PublicUser;
-  role: AccessRole;
-  updatedAt: string;
-  sharedWithCount: number;
-};
-
-export type DocumentDetail = DocumentSummary & {
-  content: string;
-  revision: number;
-  shares: Array<{ user: PublicUser; role: "editor" | "viewer" }>;
-};
-
-export type DocumentLists = {
-  owned: DocumentSummary[];
-  shared: DocumentSummary[];
-};
+export type { AccessRole, DocumentDetail, DocumentLists, DocumentSummary };
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -66,7 +59,7 @@ export function accessRole(document: DocumentRow, userId: string): AccessRole | 
   return share?.role ?? null;
 }
 
-function requireAccess(documentId: string, userId: string): {
+export function requireAccess(documentId: string, userId: string): {
   document: DocumentRow;
   role: AccessRole;
 } {
@@ -121,20 +114,17 @@ export function listDocuments(userId: string): DocumentLists {
     .all(userId) as DocumentRow[];
   const sharedRows = getDb()
     .prepare(
-      `SELECT d.id, d.owner_id, d.title, d.content, d.revision, d.created_at, d.updated_at
+      `SELECT d.id, d.owner_id, d.title, d.content, d.revision, d.created_at, d.updated_at, s.role
        FROM documents d
        INNER JOIN shares s ON s.document_id = d.id
        WHERE s.user_id = ?
        ORDER BY d.updated_at DESC`,
     )
-    .all(userId) as DocumentRow[];
+    .all(userId) as Array<DocumentRow & { role: "editor" | "viewer" }>;
 
   return {
     owned: ownedRows.map((row) => toSummary(row, "owner")),
-    shared: sharedRows.map((row) => {
-      const share = getShare(row.id, userId);
-      return toSummary(row, share?.role ?? "editor");
-    }),
+    shared: sharedRows.map((row) => toSummary(row, row.role)),
   };
 }
 
@@ -160,6 +150,9 @@ export function createDocument(
   }
 
   const title = input.title?.trim() || "Untitled document";
+  if (title.length > MAX_TITLE_LENGTH) {
+    throw new AppError(`Title must be ${MAX_TITLE_LENGTH} characters or fewer.`, 400, "invalid");
+  }
   const content = sanitizeDocumentHtml(input.content ?? "<p></p>") || "<p></p>";
   if (content.length > MAX_CONTENT_LENGTH) {
     throw new AppError("Document content is too large.", 400, "too_large");
@@ -167,13 +160,52 @@ export function createDocument(
 
   const id = randomUUID();
   const timestamp = nowIso();
-  getDb()
-    .prepare(
-      `INSERT INTO documents (id, owner_id, title, content, revision, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 1, ?, ?)`,
-    )
-    .run(id, userId, title, content, timestamp, timestamp);
+  withTransaction(() => {
+    getDb()
+      .prepare(
+        `INSERT INTO documents (id, owner_id, title, content, revision, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?)`,
+      )
+      .run(id, userId, title, content, timestamp, timestamp);
+    recordVersion({ documentId: id, revision: 1, title, content, savedBy: userId, createdAt: timestamp });
+  });
   return getDocument(id, userId);
+}
+
+function recordVersion(version: {
+  documentId: string;
+  revision: number;
+  title: string;
+  content: string;
+  savedBy: string;
+  createdAt: string;
+}): void {
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO document_versions (document_id, revision, title, content, saved_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(
+    version.documentId,
+    version.revision,
+    version.title,
+    version.content,
+    version.savedBy,
+    version.createdAt,
+  );
+  db.prepare(
+    `DELETE FROM document_versions
+     WHERE document_id = ? AND id NOT IN (
+       SELECT id FROM document_versions WHERE document_id = ? ORDER BY id DESC LIMIT ?
+     )`,
+  ).run(version.documentId, version.documentId, MAX_VERSIONS_PER_DOCUMENT);
+}
+
+function hasVersions(documentId: string): boolean {
+  return (
+    getDb()
+      .prepare("SELECT 1 AS found FROM document_versions WHERE document_id = ? LIMIT 1")
+      .get(documentId) !== undefined
+  );
 }
 
 export function updateDocument(
@@ -194,7 +226,13 @@ export function updateDocument(
       );
     }
 
-    const title = input.title?.trim() ?? document.title;
+    const title = input.title !== undefined ? input.title.trim() : document.title;
+    if (!title) {
+      throw new AppError("Title is required.", 400, "invalid");
+    }
+    if (title.length > MAX_TITLE_LENGTH) {
+      throw new AppError(`Title must be ${MAX_TITLE_LENGTH} characters or fewer.`, 400, "invalid");
+    }
     const content =
       input.content !== undefined
         ? sanitizeDocumentHtml(input.content) || "<p></p>"
@@ -203,13 +241,25 @@ export function updateDocument(
       throw new AppError("Document content is too large.", 400, "too_large");
     }
 
+    if (!hasVersions(documentId)) {
+      recordVersion({
+        documentId,
+        revision: document.revision,
+        title: document.title,
+        content: document.content,
+        savedBy: document.owner_id,
+        createdAt: document.updated_at,
+      });
+    }
+
+    const timestamp = nowIso();
     const result = getDb()
       .prepare(
         `UPDATE documents
          SET title = ?, content = ?, revision = revision + 1, updated_at = ?
          WHERE id = ? AND revision = ?`,
       )
-      .run(title, content, nowIso(), documentId, input.revision);
+      .run(title, content, timestamp, documentId, input.revision);
 
     if (Number(result.changes) !== 1) {
       throw new AppError(
@@ -218,6 +268,14 @@ export function updateDocument(
         "conflict",
       );
     }
+    recordVersion({
+      documentId,
+      revision: input.revision + 1,
+      title,
+      content,
+      savedBy: userId,
+      createdAt: timestamp,
+    });
     return getDocument(documentId, userId);
   });
 }
@@ -226,6 +284,7 @@ export function shareDocument(
   documentId: string,
   ownerId: string,
   email: string,
+  shareRole: ShareRole = "editor",
 ): DocumentDetail {
   const { document, role } = requireAccess(documentId, ownerId);
   if (role !== "owner") {
@@ -242,12 +301,20 @@ export function shareDocument(
   getDb()
     .prepare(
       `INSERT INTO shares (document_id, user_id, role)
-       VALUES (?, ?, 'editor')
-       ON CONFLICT(document_id, user_id) DO UPDATE SET role = 'editor'`,
+       VALUES (?, ?, ?)
+       ON CONFLICT(document_id, user_id) DO UPDATE SET role = excluded.role`,
     )
-    .run(documentId, recipient.id);
+    .run(documentId, recipient.id, shareRole);
 
   return getDocument(documentId, ownerId);
+}
+
+export function deleteDocument(documentId: string, userId: string): void {
+  const { role } = requireAccess(documentId, userId);
+  if (role !== "owner") {
+    throw new AppError("Only the owner can delete this document.", 403, "forbidden");
+  }
+  getDb().prepare("DELETE FROM documents WHERE id = ?").run(documentId);
 }
 
 export function revokeShare(

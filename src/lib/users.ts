@@ -1,10 +1,7 @@
 import { getDb, type UserRow } from "./db";
+import type { PublicUser } from "./types";
 
-export type PublicUser = {
-  id: string;
-  email: string;
-  name: string;
-};
+export type { PublicUser };
 
 function toPublic(row: UserRow): PublicUser {
   return { id: row.id, email: row.email, name: row.name };

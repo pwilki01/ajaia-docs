@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEMO_EMAILS, MAX_CONTENT_LENGTH, MAX_TITLE_LENGTH } from "./limits";
+import { DEMO_EMAILS, MAX_COMMENT_LENGTH, MAX_CONTENT_LENGTH, MAX_TITLE_LENGTH } from "./limits";
 
 export const emailSchema = z
   .string()
@@ -34,4 +34,13 @@ export const updateDocumentSchema = z
 
 export const shareSchema = z.object({
   email: emailSchema,
+  role: z.enum(["editor", "viewer"]).default("editor"),
+});
+
+export const commentSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, "Write a comment first.")
+    .max(MAX_COMMENT_LENGTH, `Comments must be ${MAX_COMMENT_LENGTH} characters or fewer.`),
 });

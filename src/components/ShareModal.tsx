@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { api, type DocumentDetail, type PublicUser } from "@/lib/client";
+import { useRef, useState } from "react";
+import { api, type DocumentDetail, type PublicUser, type ShareRole } from "@/lib/client";
 
 export function ShareModal({
   document,
@@ -17,24 +17,52 @@ export function ShareModal({
   onUpdated: (document: DocumentDetail) => void;
 }) {
   const [email, setEmail] = useState("");
+  const [role, setRole] = useState<ShareRole>("editor");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const teammates = demoUsers.filter((user) => user.id !== currentUser.id);
 
-  async function share(targetEmail: string) {
+  async function refreshDocument(): Promise<DocumentDetail | null> {
+    try {
+      const latest = await api<{ document: DocumentDetail }>(`/api/documents/${document.id}`);
+      onUpdated(latest.document);
+      return latest.document;
+    } catch {
+      return null;
+    }
+  }
+
+  async function share(targetEmail: string, targetRole: ShareRole) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
     setError(null);
     try {
       const result = await api<{ document: DocumentDetail }>(
         `/api/documents/${document.id}/share`,
-        { method: "POST", body: JSON.stringify({ email: targetEmail }) },
+        { method: "POST", body: JSON.stringify({ email: targetEmail, role: targetRole }) },
       );
       onUpdated(result.document);
       setEmail("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not share.");
+      const latest = await refreshDocument();
+      const shared = latest?.shares.some(
+        (shareRow) =>
+          shareRow.user.email === targetEmail.trim().toLowerCase() && shareRow.role === targetRole,
+      );
+      if (shared) setEmail("");
+      else setError(err instanceof Error ? err.message : "Could not share.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   }
 
   async function revoke(userId: string) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
     setError(null);
     try {
       const result = await api<{ document: DocumentDetail }>(
@@ -43,7 +71,14 @@ export function ShareModal({
       );
       onUpdated(result.document);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not revoke access.");
+      const latest = await refreshDocument();
+      const stillShared = latest?.shares.some((shareRow) => shareRow.user.id === userId) ?? true;
+      if (stillShared) {
+        setError(err instanceof Error ? err.message : "Could not revoke access.");
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   }
 
@@ -51,10 +86,31 @@ export function ShareModal({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(event) => event.stopPropagation()}>
         <h2 style={{ marginTop: 0 }}>Share “{document.title}”</h2>
-        <p className="muted">Owners can grant a demo teammate edit access.</p>
+        <p className="muted">
+          Editors can change and save the document. Viewers can read, export, and comment.
+        </p>
         <div className="row">
+          <label htmlFor="share-role">Access</label>
+          <select
+            id="share-role"
+            className="field"
+            style={{ width: "auto" }}
+            value={role}
+            disabled={busy}
+            onChange={(event) => setRole(event.target.value as ShareRole)}
+          >
+            <option value="editor">Editor</option>
+            <option value="viewer">Viewer</option>
+          </select>
+        </div>
+        <div className="row" style={{ marginTop: "0.6rem" }}>
           {teammates.map((user) => (
-            <button key={user.id} className="btn" onClick={() => share(user.email)}>
+            <button
+              key={user.id}
+              className="btn"
+              disabled={busy}
+              onClick={() => share(user.email, role)}
+            >
               {user.name}
             </button>
           ))}
@@ -64,7 +120,7 @@ export function ShareModal({
           style={{ marginTop: "0.8rem" }}
           onSubmit={(event) => {
             event.preventDefault();
-            void share(email);
+            void share(email, role);
           }}
         >
           <input
@@ -73,7 +129,7 @@ export function ShareModal({
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
-          <button className="btn btn-primary" type="submit">
+          <button className="btn btn-primary" type="submit" disabled={busy}>
             Share
           </button>
         </form>
@@ -83,12 +139,29 @@ export function ShareModal({
         </p>
         {document.shares.map((shareRow) => (
           <div key={shareRow.user.id} className="row" style={{ justifyContent: "space-between" }}>
-            <span>
-              {shareRow.user.name} · {shareRow.role}
-            </span>
-            <button className="btn btn-danger" onClick={() => revoke(shareRow.user.id)}>
-              Revoke
-            </button>
+            <span>{shareRow.user.name}</span>
+            <div className="row">
+              <select
+                className="field"
+                style={{ width: "auto" }}
+                aria-label={`Access for ${shareRow.user.name}`}
+                value={shareRow.role}
+                disabled={busy}
+                onChange={(event) =>
+                  void share(shareRow.user.email, event.target.value as ShareRole)
+                }
+              >
+                <option value="editor">Editor</option>
+                <option value="viewer">Viewer</option>
+              </select>
+              <button
+                className="btn btn-danger"
+                disabled={busy}
+                onClick={() => revoke(shareRow.user.id)}
+              >
+                Revoke
+              </button>
+            </div>
           </div>
         ))}
         {error ? <p className="banner banner-error">{error}</p> : null}

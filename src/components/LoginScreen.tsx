@@ -1,15 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { cancelSessionChange, changeSession } from "@/components/SessionSync";
 import { api, type PublicUser } from "@/lib/client";
 
-export function LoginScreen({
-  demoUsers,
-  onSignedIn,
-}: {
-  demoUsers: PublicUser[];
-  onSignedIn: (user: PublicUser) => void;
-}) {
+export function LoginScreen({ demoUsers }: { demoUsers: PublicUser[] }) {
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
 
@@ -17,12 +14,15 @@ export function LoginScreen({
     setPending(email);
     setError(null);
     try {
-      const result = await api<{ user: PublicUser }>("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email }),
+      await changeSession(async () => {
+        await api<{ user: PublicUser }>("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
       });
-      onSignedIn(result.user);
+      router.refresh();
     } catch (err) {
+      cancelSessionChange();
       setError(err instanceof Error ? err.message : "Could not sign in.");
     } finally {
       setPending(null);

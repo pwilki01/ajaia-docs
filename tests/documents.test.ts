@@ -7,6 +7,7 @@ import {
   shareDocument,
   updateDocument,
   revokeShare,
+  deleteDocument,
 } from "@/lib/documents";
 import { AppError } from "@/lib/errors";
 
@@ -38,6 +39,17 @@ describe("documents", () => {
     expect(saved.content).not.toContain("script");
     expect(saved.content).not.toContain("onclick");
     expect(saved.content).not.toContain("onerror");
+  });
+
+  it("rejects an empty title in the document service", () => {
+    const created = createDocument("alice", { title: "Keep me" });
+    expect(() =>
+      updateDocument(created.id, "alice", {
+        title: "   ",
+        revision: created.revision,
+      }),
+    ).toThrow(AppError);
+    expect(getDocument(created.id, "alice").title).toBe("Keep me");
   });
 
   it("does not reseed over existing documents", () => {
@@ -74,7 +86,7 @@ describe("sharing", () => {
 
     const bobLists = listDocuments("bob");
     expect(bobLists.owned.some((doc) => doc.id === created.id)).toBe(false);
-    expect(bobLists.shared.some((doc) => doc.id === created.id)).toBe(true);
+    expect(bobLists.shared.find((doc) => doc.id === created.id)?.role).toBe("editor");
 
     const edited = updateDocument(created.id, "bob", {
       content: "<p>Bob edited this.</p>",
@@ -97,6 +109,19 @@ describe("sharing", () => {
 
     revokeShare(created.id, "alice", "bob");
     expect(() => getDocument(created.id, "bob")).toThrow(AppError);
+  });
+
+  it("lets only the owner delete a document and removes shares", () => {
+    const created = createDocument("alice", { title: "Remove me" });
+    shareDocument(created.id, "alice", "bob@ajaia.demo");
+    expect(() => deleteDocument(created.id, "bob")).toThrow(AppError);
+    expect(() => deleteDocument(created.id, "carol")).toThrow(AppError);
+    expect(getDocument(created.id, "alice").title).toBe("Remove me");
+
+    deleteDocument(created.id, "alice");
+    expect(() => getDocument(created.id, "alice")).toThrow(AppError);
+    expect(listDocuments("alice").owned.some((doc) => doc.id === created.id)).toBe(false);
+    expect(listDocuments("bob").shared.some((doc) => doc.id === created.id)).toBe(false);
   });
 
   it("rejects unknown share emails and self-sharing", () => {

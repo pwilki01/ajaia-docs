@@ -1,19 +1,13 @@
-export type PublicUser = { id: string; email: string; name: string };
-
-export type DocumentSummary = {
-  id: string;
-  title: string;
-  owner: PublicUser;
-  role: "owner" | "editor" | "viewer";
-  updatedAt: string;
-  sharedWithCount: number;
-};
-
-export type DocumentDetail = DocumentSummary & {
-  content: string;
-  revision: number;
-  shares: Array<{ user: PublicUser; role: "editor" | "viewer" }>;
-};
+export type {
+  DocumentComment,
+  DocumentDetail,
+  DocumentSummary,
+  PresenceState,
+  PublicUser,
+  ShareRole,
+  VersionDetail,
+  VersionSummary,
+} from "@/lib/types";
 
 export class ApiError extends Error {
   constructor(
@@ -33,10 +27,15 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   });
-  const data = (await response.json().catch(() => ({}))) as {
-    error?: string;
-    code?: string;
-  } & T;
+  let data: { error?: string; code?: string } & T;
+  try {
+    data = (await response.json()) as { error?: string; code?: string } & T;
+  } catch {
+    throw new ApiError(
+      response.ok ? "The server returned an unreadable response." : "Request failed.",
+      response.ok ? 502 : response.status,
+    );
+  }
   if (!response.ok) {
     throw new ApiError(data.error || "Request failed.", response.status, data.code);
   }

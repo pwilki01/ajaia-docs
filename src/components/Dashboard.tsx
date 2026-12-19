@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AccountSwitcher } from "@/components/AccountSwitcher";
 import {
@@ -17,30 +18,35 @@ function formatTime(value: string): string {
 export function Dashboard({
   user,
   demoUsers,
-  onUserChange,
 }: {
   user: PublicUser;
   demoUsers: PublicUser[];
-  onUserChange: (user: PublicUser) => void;
 }) {
   const [owned, setOwned] = useState<DocumentSummary[]>([]);
   const [shared, setShared] = useState<DocumentSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-
-  async function refresh() {
-    const lists = await api<{ owned: DocumentSummary[]; shared: DocumentSummary[] }>(
-      "/api/documents",
-    );
-    setOwned(lists.owned);
-    setShared(lists.shared);
-  }
+  const router = useRouter();
 
   useEffect(() => {
-    refresh().catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : "Could not load documents.");
-    });
+    let cancelled = false;
+    setOwned([]);
+    setShared([]);
+    setError(null);
+    api<{ owned: DocumentSummary[]; shared: DocumentSummary[] }>("/api/documents")
+      .then((lists) => {
+        if (cancelled) return;
+        setOwned(lists.owned);
+        setShared(lists.shared);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Could not load documents.");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user.id]);
 
   async function createDocument() {
@@ -51,9 +57,24 @@ export function Dashboard({
         method: "POST",
         body: JSON.stringify({}),
       });
-      window.location.href = `/docs/${result.document.id}`;
+      router.push(`/docs/${result.document.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create a document.");
+      setBusy(false);
+    }
+  }
+
+  async function deleteDocument(doc: DocumentSummary) {
+    const confirmed = window.confirm(`Delete "${doc.title}"? This cannot be undone.`);
+    if (!confirmed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api<{ deleted: boolean }>(`/api/documents/${doc.id}`, { method: "DELETE" });
+      setOwned((current) => current.filter((item) => item.id !== doc.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete that document.");
+    } finally {
       setBusy(false);
     }
   }
@@ -68,7 +89,7 @@ export function Dashboard({
         method: "POST",
         body: form,
       });
-      window.location.href = `/docs/${result.document.id}`;
+      router.push(`/docs/${result.document.id}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not import that file.");
       setBusy(false);
@@ -82,7 +103,7 @@ export function Dashboard({
           <strong>Ajaia Docs</strong>
           <span>Shared drafts for a small team</span>
         </div>
-        <AccountSwitcher user={user} demoUsers={demoUsers} onSwitched={onUserChange} />
+        <AccountSwitcher user={user} demoUsers={demoUsers} />
       </header>
       <main className="page">
         <section className="card">
@@ -90,8 +111,11 @@ export function Dashboard({
             <div>
               <h1 style={{ margin: 0 }}>Documents</h1>
               <p className="muted">
-                Import accepts UTF-8 <code>.txt</code> files up to 256 KiB.{" "}
-                <a href="/samples/meeting-notes.txt">Download a sample</a>.
+                Import accepts <code>.txt</code>, <code>.md</code>, and <code>.pdf</code>.
+                Text and Markdown can be up to 256 KiB. PDF files can be up to 2 MiB.{" "}
+                <a href="/samples/meeting-notes.txt">Download a text sample</a>
+                {" · "}
+                <a href="/samples/meeting-notes.md">Download a Markdown sample</a>.
               </p>
             </div>
             <div className="row">
@@ -103,12 +127,12 @@ export function Dashboard({
                 disabled={busy}
                 onClick={() => fileRef.current?.click()}
               >
-                Import .txt
+                Import file
               </button>
               <input
                 ref={fileRef}
                 type="file"
-                accept=".txt,text/plain"
+                accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf"
                 hidden
                 onChange={(event) => {
                   const file = event.target.files?.[0];
@@ -124,13 +148,23 @@ export function Dashboard({
           <div className="doc-list">
             {owned.length === 0 ? <p className="muted">No documents yet.</p> : null}
             {owned.map((doc) => (
-              <Link key={doc.id} className="doc-item" href={`/docs/${doc.id}`}>
-                <div>
+              <div key={doc.id} className="doc-item">
+                <Link className="doc-link" href={`/docs/${doc.id}`}>
                   <strong>{doc.title}</strong>
                   <div className="muted">Updated {formatTime(doc.updatedAt)}</div>
+                </Link>
+                <div className="row">
+                  <span className="badge">Owned</span>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={busy}
+                    onClick={() => void deleteDocument(doc)}
+                  >
+                    Delete
+                  </button>
                 </div>
-                <span className="badge">Owned</span>
-              </Link>
+              </div>
             ))}
           </div>
 

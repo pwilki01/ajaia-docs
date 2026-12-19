@@ -37,3 +37,13 @@ export async function readJson(request: Request): Promise<unknown> {
     throw new AppError("Request body must be JSON.", 400, "invalid");
   }
 }
+
+export async function readOptionalJson(request: Request): Promise<unknown> {
+  const raw = await request.text();
+  if (!raw.trim()) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new AppError("Request body must be JSON.", 400, "invalid");
+  }
+}

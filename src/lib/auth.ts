@@ -77,19 +77,24 @@ export async function requireUser(): Promise<PublicUser> {
 }
 
 export function assertSameOrigin(request: Request): void {
-  const origin = request.headers.get("origin");
-  if (!origin) return;
   const host = request.headers.get("host");
   if (!host) {
     throw new AppError("Missing host header.", 400, "bad_request");
   }
-  let originHost: string;
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    throw new AppError("Invalid origin.", 403, "forbidden");
+  const origin = request.headers.get("origin");
+  if (origin) {
+    let originHost: string;
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      throw new AppError("Invalid origin.", 403, "forbidden");
+    }
+    if (originHost !== host) {
+      throw new AppError("Cross-origin request blocked.", 403, "forbidden");
+    }
+    return;
   }
-  if (originHost !== host) {
-    throw new AppError("Cross-origin request blocked.", 403, "forbidden");
-  }
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite === "same-origin" || fetchSite === "none") return;
+  throw new AppError("Cross-origin request blocked.", 403, "forbidden");
 }
