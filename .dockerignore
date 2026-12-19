@@ -1,0 +1,16 @@
+.git
+.gitignore
+.next
+node_modules
+coverage
+data
+.env
+.env.*
+!.env.example
+.azure
+video-prep
+*.md
+*.db
+*.db-journal
+npm-debug.log*
+.DS_Store

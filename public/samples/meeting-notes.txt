@@ -1,0 +1,6 @@
+Ajaia Docs sample import
+
+This plain-text file becomes a new editable document.
+Upload it from the dashboard, then add headings, lists, and emphasis.
+
+Supported imports: .txt and .md up to 256 KiB, and .pdf up to 2 MiB.
