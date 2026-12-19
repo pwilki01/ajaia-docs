@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+data/
+coverage/
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
+.DS_Store
+npm-debug.log*
